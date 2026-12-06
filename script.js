@@ -30,14 +30,29 @@ collections.forEach(collection => {
       key: gameKey,
       name: collection.dataset.gameName,
       collections: [],
-      photoCount: 0
+      photoCount: 0,
+      updatedAt: 0
     });
   }
   const game = gameMap.get(gameKey);
   game.collections.push(collection);
   game.photoCount += photoCount;
+  const updatedAt = Date.parse(collection.dataset.updated || '');
+  if (!Number.isNaN(updatedAt)) game.updatedAt = Math.max(game.updatedAt, updatedAt);
 });
-const games = [...gameMap.values()].reverse();
+const games = [...gameMap.values()].reverse()
+  .map((game, homeOrder) => ({ ...game, homeOrder }))
+  .sort((a, b) => b.updatedAt - a.updatedAt || a.homeOrder - b.homeOrder);
+const collectionList = document.getElementById('collection-list');
+games.forEach(game => {
+  game.collections.sort((a, b) => {
+    const aUpdatedAt = Date.parse(a.dataset.updated || '');
+    const bUpdatedAt = Date.parse(b.dataset.updated || '');
+    return (Number.isNaN(bUpdatedAt) ? 0 : bUpdatedAt) -
+      (Number.isNaN(aUpdatedAt) ? 0 : aUpdatedAt);
+  });
+  game.collections.forEach(collection => collectionList.append(collection));
+});
 const initialGames = games.slice(0, 3);
 const gameOptions = document.getElementById('game-options');
 const gameToggle = document.getElementById('all-games-toggle');
@@ -146,7 +161,8 @@ function selectGame(gameKey) {
   const game = gameMap.get(gameKey);
   seriesSelect.replaceChildren();
   if (game.collections.length > 1) {
-    seriesSelect.add(new Option('Toutes les séries', ''));
+    const defaultSeriesLabel = game.collections.length > 2 ? 'Par défaut' : 'Toutes les séries';
+    seriesSelect.add(new Option(defaultSeriesLabel, ''));
   }
   game.collections.forEach(collection => {
     const seriesName = collection.querySelector('.collection-title h3').textContent.trim();
@@ -165,9 +181,16 @@ function selectGame(gameKey) {
 
 function updateVisibleCollection() {
   const seriesKey = seriesSelect.value;
+  const recentSeries = new Set(
+    gameMap.get(selectedGame).collections
+      .slice(0, 2)
+      .map(collection => collection.dataset.collection)
+  );
   collections.forEach(section => {
-    section.hidden = section.dataset.game !== selectedGame ||
-      (seriesKey !== '' && section.dataset.collection !== seriesKey);
+    const isSelectedSeries = seriesKey
+      ? section.dataset.collection === seriesKey
+      : recentSeries.has(section.dataset.collection);
+    section.hidden = section.dataset.game !== selectedGame || !isSelectedSeries;
     if (!section.hidden) updateCarouselControls(section);
   });
   visibleCards = cards.filter(card => !card.closest('.collection').hidden);
